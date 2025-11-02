@@ -1,0 +1,217 @@
+\documentclass{article}
+\usepackage[UTF8]{ctex}              % 中文支持
+\usepackage{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{array}
+\usepackage{makecell}
+\usepackage{fancyhdr}
+\usepackage{cmbright}
+
+% ---------- 页面设置 ----------
+\geometry{
+ a4paper,
+ total={170mm,257mm},
+ left=20mm,
+ top=20mm,
+}
+
+% ---------- 页眉页脚 ----------
+\fancypagestyle{plain}{
+    \fancyhf{}
+    \fancyhead[L]{大型模型基础与应用}
+    \fancyhead[R]{Transformer 实验报告}
+    \fancyfoot[C]{\thepage}
+}
+\pagestyle{plain}
+
+% ---------- 标题 ----------
+\title{\textbf{从零实现 Transformer 模型及实验报告}}
+\author{姓名：毕洁然 \\ 学号：25120316 \\ 课程：《大型模型基础与应用》}
+\date{2025年11月}
+
+% ---------- 代码样式 ----------
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{gray!10},
+  frame=single,
+  breaklines=true,
+  keywordstyle=\color{blue},
+  commentstyle=\color{gray},
+  stringstyle=\color{orange},
+  postbreak=\mbox{\textcolor{red}{$\hookrightarrow$}\space}
+}
+
+\begin{document}
+\maketitle
+
+\noindent\begin{tabular}{@{}ll}
+学生姓名 & 毕洁然 \\
+学号 & 25120316 \\
+\end{tabular}
+
+\section{作业说明}
+\subsection{作业总体要求}
+\begin{itemize}
+    \item 报告需使用中文书写，长度不少于 5 页，使用 LaTeX 编译为 PDF。
+    \item 实现并撰写一篇报告，包含引言、相关工作、数学推导和伪代码。实现 multi-head self-attention、FeedForward、残差连接+LayerNorm、位置编码等。
+    \item 如果仅包含 Encoder block 可得 70–80 分；若同时实现 Decoder block 可得 80–90 分。
+    \item 提供完整代码、运行说明及结果图（10 分）。
+\end{itemize}
+
+\subsection{代码与结果要求}
+\begin{itemize}
+    \item 提交包含 \texttt{src/}、\texttt{requirements.txt}、\texttt{README.md}、\texttt{results/} 的压缩包或 Git 仓库。
+    \item 代码中需包含模型保存、加载、loss 可视化等功能。
+\end{itemize}
+
+\section{引言}
+Transformer 模型由 Vaswani 等人于 2017 年提出，是深度学习中首次完全基于注意力机制的序列建模结构。本实验旨在通过从零实现 Transformer，理解其计算原理和训练过程，并在小规模文本数据上进行验证。
+
+\section{相关工作}
+Transformer 架构最早应用于机器翻译任务。之后衍生出多个方向：
+\begin{itemize}
+    \item \textbf{BERT：} 仅使用 Encoder，用于理解任务；
+    \item \textbf{GPT：} 仅使用 Decoder，用于生成任务；
+    \item \textbf{T5/BART：} Encoder–Decoder 架构，用于序列到序列任务。
+\end{itemize}
+它们共同构成了现代大型语言模型（LLM）的基础。
+
+\section{模型结构与数学推导}
+
+\subsection{缩放点积注意力（Scaled Dot-Product Attention）}
+\[
+\text{Attention}(Q,K,V) = \text{softmax}\left(\frac{QK^{T}}{\sqrt{d_k}}\right)V
+\]
+其中 $Q$、$K$、$V$ 分别表示查询、键、值矩阵，$d_k$ 为键向量维度。
+
+\subsection{多头注意力（Multi-Head Attention）}
+通过多个头实现并行的注意力机制：
+\[
+\text{MultiHead}(Q,K,V) = \text{Concat}(head_1,...,head_h)W^O
+\]
+
+\subsection{前馈神经网络（Feed-Forward Network）}
+对每个位置独立地应用两层线性变换和激活函数：
+\[
+FFN(x) = \max(0, xW_1 + b_1)W_2 + b_2
+\]
+
+\subsection{残差连接与层归一化}
+每个子层输出均为：
+\[
+x = \text{LayerNorm}(x + \text{Sublayer}(x))
+\]
+可稳定梯度，防止深层网络退化。
+
+\subsection{位置编码（Positional Encoding）}
+提供序列位置信息：
+\[
+PE_{(pos,2i)} = \sin(pos / 10000^{2i/d_{model}}), \quad
+PE_{(pos,2i+1)} = \cos(pos / 10000^{2i/d_{model}})
+\]
+
+\section{实现细节}
+本实验采用 PyTorch 实现，核心文件如下：
+\begin{itemize}
+    \item \texttt{train.py}：Encoder-only Transformer；
+    \item \texttt{train\_encoder\_decoder\_template.py}：Encoder–Decoder Transformer。
+\end{itemize}
+
+训练参数如下：
+\begin{table}[H]
+\centering
+\caption{超参数设置}
+\begin{tabular}{ll}
+\toprule
+参数 & 数值 \\
+\midrule
+词嵌入维度 & 128 \\
+注意力头数 & 4 \\
+层数 & 4 \\
+学习率 & 3e-4 \\
+序列长度 & 128 \\
+批大小 & 64 \\
+优化器 & AdamW \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{lstlisting}[language=Python, caption={简化的自注意力实现}]
+def scaled_dot_product_attention(Q, K, V, mask=None):
+    d_k = Q.size(-1)
+    scores = Q @ K.transpose(-2, -1) / math.sqrt(d_k)
+    if mask is not None:
+        scores = scores.masked_fill(mask == 0, -1e9)
+    attn = torch.softmax(scores, dim=-1)
+    return attn @ V
+\end{lstlisting}
+
+\section{实验设置}
+\textbf{数据集：} tiny\_shakespeare (约 1MB 文本)  
+训练集：90\%，验证集：10\%。  
+设备：Windows 10 + PyTorch 2.0 + Anaconda 环境。
+
+\section{实验结果与分析}
+
+\begin{figure}[H]
+  \centering
+  % 上传的图片都在项目根目录，所以直接引用文件名
+  \includegraphics[width=0.75\textwidth]{loss.png}
+  \caption{Encoder-only Transformer 的训练损失曲线}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\textwidth]{loss_seq2seq.png}
+  \caption{Encoder–Decoder Transformer 的训练损失曲线}
+\end{figure}
+
+两种模型均能实现稳定的损失下降。  
+Encoder-only 模型收敛速度更快；Encoder–Decoder 模型在序列建模任务中更具泛化能力。
+
+\section{复现性与代码结构}
+复现实验的命令如下：
+\begin{lstlisting}[language=bash]
+conda create -n transformer python=3.10
+conda activate transformer
+pip install -r requirements.txt
+python train.py
+python train_encoder_decoder_template.py
+\end{lstlisting}
+
+代码结构：
+\begin{lstlisting}
+transformer-local/
+├── train.py
+├── train_encoder_decoder_template.py
+├── tiny_shakespeare.txt
+├── results/
+│   ├── loss.png
+│   └── model.pt
+├── results_encoder_decoder/
+│   ├── loss_seq2seq.png
+│   └── model_seq2seq.pt
+├── README.md
+├── requirements.txt
+└── report_template.tex
+\end{lstlisting}
+
+\section{结论与展望}
+通过本实验，我们从零实现了 Transformer 模型，掌握了注意力机制与序列建模方法。  
+未来可改进方向：
+\begin{itemize}
+  \item 引入相对位置编码；
+  \item 在更大语料上微调；
+  \item 对比官方 PyTorch Transformer 的性能。
+\end{itemize}
+
+\end{document}
